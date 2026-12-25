@@ -1,0 +1,53 @@
+
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+
+      - name: Descomprimir proyecto
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "$env:GITHUB_WORKSPACE\BiometricLocalPC_EXE_ready.zip" -DestinationPath "$env:RUNNER_TEMP\source" -Force
+          echo "PROJECT=$env:RUNNER_TEMP\source\BiometricLocalPC" >> $env:GITHUB_ENV
+
+      - name: Instalar dependencias
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r "$env:PROJECT\requirements.txt"
+          pip install pyinstaller==6.11.1
+
+      - name: Descargar modelos
+        shell: pwsh
+        run: |
+          python "$env:PROJECT\tools\download_models.py"
+
+      - name: Crear ejecutable
+        shell: pwsh
+        run: |
+          Set-Location $env:PROJECT
+          pyinstaller --noconfirm --clean --onefile --console --name BiometricLocal --collect-all mediapipe --collect-all cv2 --add-data "models;models" main.py
+
+      - name: Guardar EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: BiometricLocal-Windows-x64
+          path: ${{ env.PROJECT }}\dist\BiometricLocal.exe
+          if-no-files-found: error
